@@ -2,6 +2,8 @@
   <img src="demo/social-preview.png" width="100%" alt="Four framed pictures hung in a line on a dark wall — gouache ribbons on cotton rag, a glowing mould on black card, flat shapes from a workshop exercise, lanterns on the water at night — over the title Tintinnabulum and the line: turn any stream of events into sound">
 </p>
 
+<p align="center"><a href="https://ko-fi.com/guillainrdcde"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
+
 # Tintinnabulum
 
 <!-- opening -->
@@ -62,7 +64,3 @@ said this had to exist.
 ---
 
 <sub>The idea — a bell for growth, a plucked string for shrinkage, pitch inversely proportional to the size of the change — comes from <a href="https://github.com/hatnote/listen-to-wikipedia">Listen to Wikipedia</a> by Stephen LaPorte and Mahmoud Hashemi, and through it from <a href="https://www.bitlisten.com/">BitListen</a> by Maximillian Laumeister. The sample banks in <code>sounds/</code> are redistributed from that project under its BSD 3-Clause licence. Pencil, ink and watercolour are drawn by a port of <a href="https://github.com/acamposuribe/p5.brush">p5.brush</a> by Alejandro Campos Uribe, mixing colours after <a href="https://github.com/rvanwijnen/spectral.js">spectral.js</a> by Ronald van Wijnen, both MIT. Tintinnabulum is an independent implementation, not a fork, and is not endorsed by any of the above — see <a href="NOTICE">NOTICE</a>, and use <code>kit: 'synth'</code> to ship no third-party audio at all. BSD 3-Clause, see <a href="LICENSE">LICENSE</a>.</sub>
-
----
-
-<p align="center">If this project is useful to you, you can buy me a coffee :)<br><br><a href="https://ko-fi.com/guillainrdcde"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
