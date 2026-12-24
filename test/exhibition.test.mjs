@@ -3,7 +3,7 @@
 import {
   rng, seedOf, shuffled, wardrobeOf, exhibition, exhibitionAt, roundLength, describeExhibition, exhibitedDials,
 } from '../src/exhibition.js';
-import { rowToEvent, offsetInto, seekTo, replaySource, watchedSource } from '../src/sources/replay.js';
+import { rowToEvent, offsetInto, seekTo, replaySource, lateSource, watchedSource } from '../src/sources/replay.js';
 import { WORKS, workSettings } from '../src/works.js';
 import { SCENES } from '../src/visual/scenes/index.js';
 import { dialVaries, variedParams } from '../src/visual/inks.js';
@@ -173,6 +173,41 @@ const ok = (name, cond, extra = '') => {
   ok('and the journal records the return', journal[2].what === 'live', JSON.stringify(journal[2]));
   w.stop();
   ok('stopping stops both', !standbyOn && w.status === 'idle');
+}
+
+// --- a recording that comes late --------------------------------------------
+//
+// The watch calls for the recording once per silence. If it had not loaded by
+// then the call was lost, and the recording never played.
+{
+  let clock = 0;
+  let starts = 0;
+  let stops = 0;
+  const recorded = { status: 'open', start(emit) { starts++; this.emit = emit; }, stop() { stops++; } };
+  let liveEmit = null;
+  const late = lateSource();
+  const w = watchedSource({
+    live: () => ({ status: 'open', start(emit) { liveEmit = emit; }, stop() {} }),
+    standby: late, quiet: 90_000, now: () => clock, setTimer: (fn) => fn, clearTimer: () => {},
+  });
+  const heard = [];
+  w.start((e) => heard.push(e));
+  clock += 100_000; w.check();
+  ok('a silence before the recording has loaded starts nothing', w.onStandby && !late.ready && starts === 0);
+  late.arrive(recorded);
+  ok('and the recording plays as soon as it comes', late.ready && starts === 1);
+  recorded.emit({ id: 'late' });
+  ok('its events reaching the wall', heard.length === 1 && heard[0].id === 'late');
+  liveEmit({ id: 'live' });
+  ok('until the world is back', stops === 1 && !w.onStandby);
+  clock += 100_000; w.check();
+  ok('and at the next silence it is there at once', starts === 2);
+
+  const unwanted = lateSource();
+  unwanted.start(() => {});
+  unwanted.stop();
+  unwanted.arrive(recorded);
+  ok('a call taken back before the recording came is not answered', starts === 2);
 }
 
 // --- a work's own dials, varied ------------------------------------------

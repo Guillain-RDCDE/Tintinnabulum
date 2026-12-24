@@ -94,6 +94,49 @@
     <button type="button" id="clear">Clear</button>
     <button type="button" id="label">Label</button>
   </div>
+  <script>
+    // An exhibition that did not come up tries again by itself. Everything else
+    // that could reload it is in the modules, and it is the modules that failed
+    // to come: a network lost half way, a release that does not start. Only an
+    // exhibition, and only until it is up; a wall that is up, open or closed
+    // for the night, is never touched. The wait is counted from the last file to
+    // arrive, so a slow line is left to finish; it doubles each time, and
+    // starts again from the shortest once the wall has been up.
+    if (new URLSearchParams(location.search).get('exhibition') === '1') (() => {
+      const KEY = 'tintinnabulum.tries';
+      let tries = 0;
+      try { tries = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) {}
+      const wait = Math.min(900000, 45000 * 2 ** tries);
+      let since = performance.now();
+      let arrived = 0;
+      const watch = setInterval(async () => {
+        if (window.projection) {
+          clearInterval(watch);
+          try { sessionStorage.removeItem(KEY); } catch (e) {}
+          return;
+        }
+        const now = performance.getEntriesByType('resource').length;
+        if (now !== arrived) since = performance.now();
+        arrived = now;
+        if (performance.now() - since < wait) return;
+        since = performance.now();
+        const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if (worker) {
+          // Every other time from the copy, so that neither a release nor a
+          // copy that cannot start is all this wall ever tries.
+          if (tries % 2 === 0) worker.postMessage({ type: 'stuck' });
+        } else {
+          // Nobody to answer without a network, and the browser's error page
+          // does not try again: go only if there is a page to go to.
+          const there = await fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+          if (!there || window.projection) return;
+        }
+        clearInterval(watch);
+        try { sessionStorage.setItem(KEY, String(tries + 1)); } catch (e) {}
+        setTimeout(() => location.reload(), 500);
+      }, 1000);
+    })();
+  </script>
   <script type="module" src="project.js"></script>
 </body>
 </html>

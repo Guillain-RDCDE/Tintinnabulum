@@ -55,6 +55,11 @@ export class GranularInstrument extends Instrument {
     return Boolean(this._buffers && this._buffers.some(Boolean));
   }
 
+  /** The address of every file the cloud is made from. */
+  get urls() {
+    return this.files.map((f) => this.baseUrl + f + '.' + this.exts[0]);
+  }
+
   async load(ctx) {
     if (this._buffers) return this;
     if (!this._loading) {

@@ -18,7 +18,7 @@
 //   sound   kit space volume
 //   show    the projection window's own: exhibition minutes hold fade seed
 //           work works room show feed langs people standby quiet idle open
-//           label full of wall reload sound
+//           label full of wall reload sound offline
 //
 // and in it `grain` is an amount from 0 to 1 and `pace` a multiplier, always.
 // Every other form is a codec's business: toQuery/fromQuery, toStore/fromStore
@@ -116,7 +116,7 @@ export function fromMessage(msg, scenes = null) {
 /** The names a projection address may carry for its show, each read as a string. */
 export const SHOW_KEYS = Object.freeze([
   'exhibition', 'minutes', 'hold', 'fade', 'seed', 'work', 'works', 'room', 'show', 'feed', 'langs', 'people',
-  'standby', 'quiet', 'idle', 'open', 'label', 'full', 'of', 'wall', 'reload', 'sound', 'volume',
+  'standby', 'quiet', 'idle', 'open', 'label', 'full', 'of', 'wall', 'reload', 'sound', 'volume', 'offline',
 ]);
 
 /**

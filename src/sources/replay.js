@@ -121,6 +121,42 @@ export async function loadRecording(url, fetchFn = globalThis.fetch) {
 }
 
 /**
+ * A source that may be asked to play before it is there.
+ *
+ * A recording is fetched in its own time, and on a slow line that is after the
+ * watch has already called for it. The call used to go unheard, and the watch
+ * makes it once per silence, so the recording then sat loaded and unplayed for
+ * as long as the network was down. Here the call is held until there is
+ * something to answer it, or until it is taken back.
+ */
+export function lateSource() {
+  let source = null;
+  let waiting = null;
+  return {
+    name: 'late',
+    get ready() {
+      return Boolean(source);
+    },
+    get status() {
+      return source ? source.status : 'idle';
+    },
+    /** The source has come; if it was already called for, it starts now. */
+    arrive(late) {
+      source = late;
+      if (waiting) source.start(waiting);
+    },
+    start(emit) {
+      waiting = emit;
+      if (source) source.start(emit);
+    },
+    stop() {
+      waiting = null;
+      if (source) source.stop();
+    },
+  };
+}
+
+/**
  * The watch: a live source, and a recording that stands in for it.
  *
  * The live source is always started. When nothing has arrived from it for

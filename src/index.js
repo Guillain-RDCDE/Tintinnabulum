@@ -121,5 +121,6 @@ export {
   createHumanity,
   replaySource,
   loadRecording,
+  lateSource,
   watchedSource,
 } from './sources/index.js';

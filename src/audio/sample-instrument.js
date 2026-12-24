@@ -63,6 +63,12 @@ export class SampleInstrument extends Instrument {
     this.failures = [];
   }
 
+  /** The address of every file this browser would load for the bank. */
+  get urls() {
+    const ext = pickExtension(this.exts);
+    return this.files.map((f) => this.baseUrl + f + '.' + ext);
+  }
+
   /**
    * Loads the bank, tolerating individual failures.
    *

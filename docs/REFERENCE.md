@@ -1888,7 +1888,9 @@ be on the wall at four o'clock. It is arithmetic on a date and a list, in
 Outside its hours the picture goes down like the lights rather than being
 covered by a black rectangle, and the canvas is cleared a few seconds later:
 a still picture held for fourteen hours is how a panel learns a shape it keeps
-for good. The console can keep the same hours (*Run the programme on this
+for good. The sound goes with it -- the bed of an ambience, the notes still
+ringing, anything a console next door goes on sending -- and comes back at
+opening. The console can keep the same hours (*Run the programme on this
 screen too*), for a room with only one screen in it; a click on the dark wakes
 it for ten minutes, which is what somebody opening up early actually wants.
 
@@ -1927,6 +1929,7 @@ back on, and the whole catalogue. Each can be said otherwise:
 | `quiet=90` | seconds of silence before the recording stands in |
 | `reload=24` | hours of uptime after which the page reloads itself, between two works |
 | `open=10:00-18:00` | the room's hours, as for a programme |
+| `offline=0` | keep no copy for a day without a network, and take away one already kept |
 
 Where in the exhibition we are is read from the clock, like a programme, so a
 machine rebooted overnight comes back where the show is. The arithmetic is in
@@ -1942,12 +1945,39 @@ behind it; the moment the world speaks again the recording stops. A recording
 shorter than a day is laid end to end. `npm run record -- --hours 24` writes
 `demo/recordings/a-day.json` and its gzip, saving every few minutes as it
 goes, so a recording cut short is still a recording; the page loads the gzip
-and inflates it itself. The watch is `watchedSource` and the player
-`replaySource`, both in `src/sources/replay.js`.
+and inflates it itself, and one that arrives after the silence has begun plays
+from that moment. The watch is `watchedSource`, the player `replaySource` and
+the patience `lateSource`, all in `src/sources/replay.js`.
+
+**A reload without a network.** An exhibition keeps a copy of itself in the
+browser: the page and its modules, every instrument's recorded notes, the
+recorded day. It is a few megabytes, and has a ceiling. A service worker
+(`demo/wall-sw.js`) hands it out only when the network has failed, answers with
+an error, or has said nothing for ten seconds. Otherwise the network comes
+first and is asked again each time, so a release is on the wall at the next
+reload, not when some cache expires. A load is of one version throughout: if
+the network goes while a release is loading, the page starts over from the
+copy. The new copy is written beside the last, which goes only when the new one
+is whole, and it is of the very files a wall has just come up on, so a release
+that cannot start never takes the place of one that does.
+
+An exhibition that has not come up, and to which nothing more has arrived for 45
+seconds, reloads itself, then after twice that, and so on up to a quarter of an hour, trying the network and the
+copy in turn. One that is up is never reloaded this way, closed for the night
+or not.
+
+Only an exhibition registers the worker, and its scope is that address up to
+`exhibition=1`: the sandbox and an ordinary projection never meet it. Opening the address once with
+`offline=0` removes the worker and the copy from that machine. It needs `https`
+or `localhost`, and a recording named with `standby=` is copied only if it is on
+the same site. Sound after a restart is the browser's to allow: a page that
+reloads itself keeps the permission the touch gave it, but a browser that has
+just been started asks for a touch again, unless it was launched to need none
+(Chrome: `--autoplay-policy=no-user-gesture-required`).
 
 **The journal.** What happened while nobody was in the room -- the start, each
-hanging, the sound coming on, the world going quiet and coming back, a reload
--- is kept in the browser (`projection.journal` in the console, five hundred
+hanging, the sound coming on, the world going quiet and coming back, the copy
+taken, a reload -- is kept in the browser (`projection.journal` in the console, five hundred
 lines at most) and printed as it happens.
 
 #### The wall label
@@ -2096,7 +2126,8 @@ message from an older console that sends the grain as a flag is read as on.
 ```bash
 npm test              # core logic and the ingest server, in Node
 npm run test:browser  # headless Chromium, if playwright-core is installed
-npm run check         # both of the above
+npm run test:wall     # a wall on its own: no network, closing time, a late recording
+npm run check         # all of the above
 npm run test:audio    # the two checks that depend on the audio device
 npm run test:perf     # the two checks that measure the machine's timing
 npm run test:feed     # every scene, every sheet and every work held to the feed rule
@@ -2109,7 +2140,9 @@ same pictures. The checks that depend on the machine rather than the code --
 whether a stopped audio context is brought back, whether the recorder captures
 sound, how long a paper's build or a palette change holds the page -- are in
 suites of their own, on their own exit codes, so a laptop whose sound card is
-in an error state does not read as a broken picture. All three browser suites
+in an error state does not read as a broken picture. `test:wall` has a server
+of its own, which it takes down, mutes and brings back with another release on
+it, under a sub-path as GitHub Pages serves the site. All the browser suites
 share `test/harness.mjs`.
 
 The feed rule -- that a picture may move on its own but must do its work at
@@ -2202,8 +2235,9 @@ sounds/                 the original sampled banks, and:
   field/                real animal calls, public domain and CC0
 test/
   harness.mjs           the tally, the server and the browser the suites share
-  *.test.mjs            the Node suites; browser.test.mjs, browser-audio.test.mjs
-                        and browser-perf.test.mjs need headless Chromium
+  *.test.mjs            the Node suites; browser.test.mjs, browser-wall.test.mjs,
+                        browser-audio.test.mjs and browser-perf.test.mjs need
+                        headless Chromium
 tools/
   render.mjs            the server, the browser, the arguments and the harness
                         page the tools share
@@ -2218,6 +2252,8 @@ demo/
   demo.js               the sandbox page
   shell.js              the tabs, the inspector, the dock, the keys, fading away
   project.html/.js      the projection window: the picture, full screen, alone; an exhibition, with sound and the recorded day
+  offline.js            an exhibition's copy of itself: asked for, or taken away
+  wall-sw.js            the worker that keeps that copy and answers when the network does not
   recordings/           a recorded day for the wall to fall back on (npm run record)
   studio.js             the Create tab: every scene as a small tool on a bench
   play.html             forwards the old playground address to the Create tab

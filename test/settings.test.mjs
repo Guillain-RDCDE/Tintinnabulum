@@ -41,8 +41,8 @@ ok('pace is a multiplier, and a step is found for a panel of six words', PACE_ST
 {
   const ex = fromQuery('?exhibition=1&full=1');
   ok('the exhibition address reads as it always did', ex.show.exhibition === '1' && ex.show.full === '1' && ex.show.minutes === null && ex.show.work === null && ex.palette === undefined);
-  const old = fromQuery('work=lanterns&feed=wikipedia&langs=fr,it&minutes=3&hold=2&fade=6&seed=venezia&sound=0&label=off');
-  ok('every old projection parameter comes through as given', old.show.work === 'lanterns' && old.show.langs === 'fr,it' && old.show.minutes === '3' && old.show.seed === 'venezia' && old.show.sound === '0' && old.show.label === 'off');
+  const old = fromQuery('work=lanterns&feed=wikipedia&langs=fr,it&minutes=3&hold=2&fade=6&seed=venezia&sound=0&label=off&offline=0');
+  ok('every old projection parameter comes through as given', old.show.work === 'lanterns' && old.show.langs === 'fr,it' && old.show.minutes === '3' && old.show.seed === 'venezia' && old.show.sound === '0' && old.show.label === 'off' && old.show.offline === '0');
   const look = fromQuery(toQuery({ palette: 'ember', scene: 'ribbons', grain: 0.5, pace: 0.75, show: { work: 'lanterns' } }));
   ok('a look written into an address reads back in Settings units', look.palette === 'ember' && look.scene === 'ribbons' && look.grain === 0.5 && look.pace === 0.75 && look.show.work === 'lanterns');
   ok('and grain=1 in an address is on, as a flag would have been', fromQuery('grain=1').grain === GRAIN_ON && fromQuery('grain=0').grain === 0);

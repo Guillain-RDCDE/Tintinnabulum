@@ -33,9 +33,10 @@ import {
   CanvasSink, PALETTES, WORKS, SCENES, Mapper, normalize, mediumOf, workSettings, drawQr,
   FINISHES, GROUNDS, MATS, KITS, LIVING, Sonifier, exhibitedDials,
   exhibition, exhibitionAt, describeExhibition,
-  replaySource, loadRecording, watchedSource, fromQuery, fromMessage,
+  replaySource, lateSource, loadRecording, watchedSource, fromQuery, fromMessage,
   wikipedia, bitcoin, coinbase, earthquakes, bluesky, github, noaaAlerts, hackerNews, randomSource,
 } from '../src/index.js';
+import { keepOffline, forgetOffline } from './offline.js';
 
 const CHANNEL = 'tintinnabulum';
 // The address, read by the one codec every setting goes through
@@ -275,14 +276,17 @@ function readJournal() {
 const wantSound = option('sound', '1', '0') === '1';
 const son = wantSound ? new Sonifier({ kit: 'synth', mapping: { mode: 'adaptive', scale: 'chromatic', range: 27, jitter: 0.5 }, voices: { maxVoices: 16 }, volume: Number(params.get('volume') || 0.7) }) : null;
 let soundOn = false;
+let soundStarting = false;
 let currentKit = null;
 let wantedKit = null;
 let wantedSpace = 'none';
 
 async function startSound() {
-  if (!son || soundOn) return;
+  if (!son || soundOn || soundStarting) return;
+  soundStarting = true;
   son.engine.resumeSync();
   const status = await son.unlock();
+  soundStarting = false;
   soundOn = Boolean(status.audible);
   journal({ what: 'sound', note: soundOn ? 'on' : 'blocked: ' + JSON.stringify(status) });
   if (soundOn && wantedKit) await playKit(wantedKit, wantedSpace);
@@ -296,15 +300,40 @@ async function playKit(kit, space = 'none') {
   if (kit !== currentKit) {
     currentKit = kit;
     await son.setKit(kit);
-    // The bed is tied to a connected source in the sandbox; the wall feeds
-    // its sink by hand, so the bed is asked for by hand too.
-    son.audio.setBed(KITS[kit].bed || null);
   }
+  // The bed is tied to a connected source in the sandbox; the wall feeds its
+  // sink by hand, so the bed is asked for by hand too. Asked for each time and
+  // not only when the instrument changes, because closing time took it away and
+  // the room may open on the instrument it closed on.
+  if (kit === currentKit) son.audio.setBed(KITS[kit].bed || null);
   son.space = space;
+}
+
+/**
+ * The sound of a closed room: none. The sink is switched off, bed and held
+ * note included, which also refuses whatever a console sends or a kit still
+ * loading would start; the notes already ringing go down with the lights, and
+ * then the output itself is shut.
+ */
+function hush(yes) {
+  if (!son) return;
+  son.audio.enabled = !yes;
+  if (yes) {
+    son.audio.clearPending();
+    son.audio.setBed(null);
+    setTimeout(() => { if (closed) son.muted = true; }, 4200);
+  } else {
+    son.muted = false;
+  }
 }
 
 if (son) {
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, startSound, { once: true, passive: true });
+  // A browser that needs no touch -- a kiosk set to allow sound, or a page
+  // that reloaded itself after one -- lets the context run on its own, and the
+  // sound then comes back with the picture, with nobody there to ask for it.
+  son.engine.onStateChange = (state) => { if (state === 'running') startSound(); };
+  try { son.engine.ctx; } catch (e) { /* no Web Audio: a silent wall is still a wall */ }
 }
 
 // --- listening ----------------------------------------------------------
@@ -387,19 +416,26 @@ let source = null;
 // have none) is a day of real edits the wall plays when the live feed has
 // said nothing for `quiet` seconds, from the time of day it is, until the
 // feed speaks again. See src/sources/replay.js. It is loaded in its own
-// time, and a wall whose recording cannot be found simply has none.
+// time, and plays from when it comes if the feed is already silent by then; a
+// wall whose recording cannot be found asks again every few minutes.
 const standbyUrl = option('standby', 'recordings/a-day.json.gz', 'off');
-let standby = null;
+const standby = standbyUrl && standbyUrl !== 'off' ? lateSource() : null;
+const standbyFile = standby ? new URL(standbyUrl, location.href).href : null;
 let recording = null;
-if (standbyUrl && standbyUrl !== 'off') {
-  loadRecording(new URL(standbyUrl, location.href).href)
+function fetchStandby(attempt = 1) {
+  loadRecording(standbyFile)
     .then((rec) => {
       recording = rec;
-      standby = replaySource(rec, { name: 'standby' });
       journal({ what: 'standby-loaded', note: `${rec.events.length} events, ${rec.minutes || '?'} min` });
+      standby.arrive(replaySource(rec, { name: 'standby' }));
     })
-    .catch((e) => journal({ what: 'standby-missing', note: e.message }));
+    .catch((e) => {
+      // Once in the journal, which has better things to hold than a list of tries.
+      if (attempt === 1) journal({ what: 'standby-missing', note: e.message });
+      setTimeout(fetchStandby, 300_000, attempt + 1);
+    });
 }
+if (standby) fetchStandby();
 const QUIET = Number(params.get('quiet') || 90) * 1000;
 
 /** Listen to the world directly, for a wall with no console beside it. */
@@ -414,19 +450,8 @@ function listenAlone(name) {
       arrive(ev);
     };
     // The world, watched: a feed that falls silent is restarted, and the
-    // recording stands in meanwhile. A lazily loaded recording is found by
-    // the watch when it is needed, not when the watch was made.
-    source = standbyUrl && standbyUrl !== 'off'
-      ? watchedSource({
-          live: make,
-          quiet: QUIET,
-          journal,
-          standby: {
-            start: (emit) => { if (standby) standby.start(emit); },
-            stop: () => { if (standby) standby.stop(); },
-          },
-        })
-      : make();
+    // recording stands in meanwhile, or as soon as it has loaded.
+    source = standby ? watchedSource({ live: make, quiet: QUIET, journal, standby }) : make();
     source.start(hear);
     return true;
   } catch (e) {
@@ -487,6 +512,7 @@ function close(yes) {
   closed = yes;
   document.body.classList.toggle('shut', yes);
   sink.setSuspended(yes);
+  hush(yes);
   if (yes) {
     if (source && source.stop) source.stop();
     // Cleared rather than frozen: a still picture held for fourteen hours is
@@ -650,6 +676,30 @@ window.addEventListener('beforeunload', () => {
   channel.close();
 });
 
+// --- a copy for a day without a network -----------------------------------
+//
+// An exhibition, and only an exhibition, keeps a copy of itself on the machine:
+// the page and its modules, every instrument's recorded notes, the recorded
+// day. A reload still takes the network's version first; the copy is for when
+// there is no network to ask. See wall-sw.js. `offline=0` keeps none and takes
+// away one already kept.
+let copy = null;
+if (exhibiting) {
+  if (option('offline', '1', '0') === '0') {
+    forgetOffline().catch((e) => journal({ what: 'offline-copy', note: 'not removed: ' + e.message }));
+  } else {
+    const notes = son ? Object.values(KITS).flatMap((k) => Object.values(k.make())).flatMap((i) => i.urls || []) : [];
+    keepOffline([...new Set(notes), ...(standbyFile ? [standbyFile] : [])], (now) => {
+      // The first word, and any change of it: not a line for every try.
+      if (!copy || Boolean(copy.error) !== Boolean(now.error)) {
+        journal({ what: 'offline-copy', note: now.error || (now.stays ? `${now.files} files, as they were` : `${now.files} files, ${(now.bytes / 1048576).toFixed(1)} MB${now.missing ? `, ${now.missing} missing` : ''}`) });
+      }
+      // Asked twice at the first visit, and the second answer says less.
+      if (!now.stays || !copy || copy.error) copy = now;
+    });
+  }
+}
+
 // Exposed for the test suite, which needs to see what arrived.
 window.projection = {
   sink, channel, showWork, goFullscreen, showCartel, hideCartel, addressOf,
@@ -658,7 +708,8 @@ window.projection = {
   exhibition: ex, followExhibition, hangDressed,
   get slot() { return slot; },
   get journal() { return readJournal(); },
-  get standby() { return Boolean(standby); },
+  get standby() { return Boolean(standby && standby.ready); },
+  get offline() { return copy; },
   get recording() { return recording; },
   get onStandby() { return Boolean(source && source.onStandby); },
   get sound() { return { wanted: Boolean(son), on: soundOn, kit: currentKit, wantedKit }; },
